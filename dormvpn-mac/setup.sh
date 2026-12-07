@@ -1,11 +1,12 @@
 #!/bin/bash
 # DormVPN for macOS: first-run setup (the Mac version of the Windows admin wizard).
-#   1. installs the AWS CLI (official Apple installer, asks for your Mac password)
+#   1. installs the AWS CLI for your user only (official Amazon installer, no password needed)
 #   2. downloads the sing-box engine into data/engine (used to make the server's keys)
 #   3. signs you in to AWS (aws login in the browser, or an access key)
 #   4. picks the region and the spending limit
 #   5. creates the VPN server (runs deploy.sh)
 # Safe to re-run: each step is skipped when it's already done.
+# ./setup.sh --install-only stops after steps 1-2.
 set -euo pipefail
 . "$(dirname "$0")/lib/common.sh"
 
@@ -16,17 +17,34 @@ REGIONS="eu-central-1 eu-west-1 eu-west-2 eu-west-3 eu-north-1 eu-south-2 us-eas
 [ "$(uname -s)" = Darwin ] || die "this setup is for macOS"
 
 # ------------------------------------------------------------------ 1. AWS CLI
+# Installed for this user only, into ~/aws-cli (no sudo / password needed), linked as ~/.local/bin/aws.
 step "AWS CLI"
-if command -v aws >/dev/null 2>&1 || [ -x /usr/local/bin/aws ]; then
+if command -v aws >/dev/null 2>&1 || [ -x "$HOME/aws-cli/aws-cli/aws" ] || [ -x /usr/local/bin/aws ]; then
   find_aws; say "already installed: $(aws --version)"
 else
-  pkg="$(mktemp -d)/AWSCLIV2.pkg"
+  tmp="$(mktemp -d)"
   say "downloading the AWS CLI installer from awscli.amazonaws.com"
-  curl -fL --retry 3 -o "$pkg" https://awscli.amazonaws.com/AWSCLIV2.pkg
-  pkgutil --check-signature "$pkg" | grep -q "Amazon" || die "the AWS CLI installer isn't signed by Amazon; not installing it"
-  say "installing (macOS asks for your password)"
-  sudo installer -pkg "$pkg" -target /
-  rm -f "$pkg"
+  curl -fL --retry 3 -o "$tmp/AWSCLIV2.pkg" https://awscli.amazonaws.com/AWSCLIV2.pkg
+  pkgutil --check-signature "$tmp/AWSCLIV2.pkg" | grep -q "Amazon" || die "the AWS CLI installer isn't signed by Amazon; not installing it"
+  cat > "$tmp/choices.xml" <<XML
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><array><dict>
+  <key>choiceAttribute</key><string>customLocation</string>
+  <key>attributeSetting</key><string>$HOME/aws-cli</string>
+  <key>choiceIdentifier</key><string>default</string>
+</dict></array></plist>
+XML
+  mkdir -p "$HOME/aws-cli"
+  installer -pkg "$tmp/AWSCLIV2.pkg" -target CurrentUserHomeDirectory -applyChoiceChangesXML "$tmp/choices.xml"
+  rm -rf "$tmp"
+  mkdir -p "$HOME/.local/bin"
+  ln -sf "$HOME/aws-cli/aws-cli/aws" "$HOME/.local/bin/aws"
+  ln -sf "$HOME/aws-cli/aws-cli/aws_completer" "$HOME/.local/bin/aws_completer"
+  if ! grep -q '.local/bin' "$HOME/.zprofile" 2>/dev/null; then
+    echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.zprofile"
+    say "added ~/.local/bin to your PATH in ~/.zprofile (open a new Terminal window to use 'aws')"
+  fi
   find_aws; say "installed: $(aws --version)"
 fi
 
@@ -47,6 +65,8 @@ else
   rm -rf "$tmp"
 fi
 "$DATA/engine/sing-box" version | head -1
+
+[ "${1:-}" = "--install-only" ] && { say ""; say "tools installed. Next: ./setup.sh (signs you in to AWS and creates the VPN)"; exit 0; }
 
 # ------------------------------------------------------------------ 3. AWS sign-in
 step "AWS account"

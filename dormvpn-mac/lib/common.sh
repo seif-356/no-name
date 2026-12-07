@@ -46,7 +46,10 @@ set_state()  { set_kv "$STATE" "$1" "$2"; }
 # ---------- tools
 find_aws() {
   command -v aws >/dev/null 2>&1 && return 0
-  [ -x /usr/local/bin/aws ] && PATH="/usr/local/bin:$PATH" && return 0
+  local d
+  for d in "$HOME/.local/bin" "$HOME/aws-cli/aws-cli" /usr/local/bin; do
+    [ -x "$d/aws" ] && { PATH="$d:$PATH"; export PATH; return 0; }
+  done
   die "AWS CLI not found. Run ./setup.sh (it installs it)."
 }
 
