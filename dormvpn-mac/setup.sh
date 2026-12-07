@@ -25,7 +25,10 @@ else
   tmp="$(mktemp -d)"
   say "downloading the AWS CLI installer from awscli.amazonaws.com"
   curl -fL --retry 3 -o "$tmp/AWSCLIV2.pkg" https://awscli.amazonaws.com/AWSCLIV2.pkg
-  pkgutil --check-signature "$tmp/AWSCLIV2.pkg" | grep -q "Amazon" || die "the AWS CLI installer isn't signed by Amazon; not installing it"
+  sig="$(pkgutil --check-signature "$tmp/AWSCLIV2.pkg")"
+  # Amazon's Developer ID team (AMZN Mobile LLC) + Apple notarization
+  { printf '%s' "$sig" | grep -q '(94KV3E626L)' && printf '%s' "$sig" | grep -q 'trusted by the Apple notary service'; } \
+    || die "the AWS CLI installer isn't signed by Amazon's developer ID; not installing it"
   cat > "$tmp/choices.xml" <<XML
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
