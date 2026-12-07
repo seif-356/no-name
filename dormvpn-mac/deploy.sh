@@ -9,6 +9,8 @@ set -uo pipefail
 REPLACE=0; [ "${1:-}" = "--replace-server" ] && REPLACE=1
 find_aws
 load_config
+# keep the Mac awake while this runs (a sleeping Mac pauses the deploy halfway); ends with this script
+caffeinate -i -s -w $$ >/dev/null 2>&1 &
 
 acct="$(aws sts get-caller-identity "${IP[@]}" --query Account --output text 2>/dev/null)" \
   || die "AWS sign-in for profile '$aws_profile' doesn't work. Run: aws login --profile $aws_profile"
@@ -171,7 +173,10 @@ else
     sleep 10
     if nc -z -G 3 "$ip" 443 >/dev/null 2>&1; then up=1; break; fi
   done
-  [ "$up" = 1 ] && say "server is ready" || say "the server hasn't answered yet; it keeps going on its own (run ./deploy.sh later to finish)"
+  if [ "$up" = 1 ]; then say "server is ready"; else
+    say "the server hasn't answered on port 443 after 8 minutes."
+    say "It keeps setting itself up in AWS. Run ./deploy.sh again in 5 minutes: it reuses the server and finishes."
+  fi
 fi
 
 # ------------------------------------------------------------------ 8. tell the API about the server

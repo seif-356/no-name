@@ -102,9 +102,20 @@ step "Region"
 if [ -n "${aws_region:-}" ] && [ -f "$STATE" ] && grep -q '^api_url=' "$STATE"; then
   say "panel already lives in $aws_region (it never moves once created)"
 else
-  say "measuring which Lightsail region answers fastest from here..."
+  # only regions that are BOTH enabled on this account (ec2 describe-regions lists enabled ones only)
+  # AND offer Lightsail; then time those from here
+  say "checking which regions your AWS account can use..."
+  ls_regions="$(aws lightsail get-regions --profile "$PROFILE" --region us-east-1 --query 'regions[].name' --output text 2>/dev/null)"
+  on_regions="$(aws ec2 describe-regions --profile "$PROFILE" --region us-east-1 --query 'Regions[].RegionName' --output text 2>/dev/null)"
+  usable=''
+  for r in ${ls_regions:-$REGIONS}; do
+    if [ -z "$on_regions" ] || printf '%s\n' $on_regions | grep -qx "$r"; then usable="$usable $r"; fi
+  done
+  [ -z "$on_regions" ] && say "(couldn't list your account's enabled regions; each choice is still checked below)"
+  [ -n "$usable" ] || die "no Lightsail region is enabled on this account"
+  say "measuring which of them answers fastest from here..."
   best=''; best_ms=99999
-  for r in $REGIONS; do
+  for r in $usable; do
     t="$(curl -s -o /dev/null -m 3 -w '%{time_connect}' "https://lightsail.$r.amazonaws.com" || echo 9)"
     ms="$(awk -v t="$t" 'BEGIN{printf "%d", t*1000}')"
     [ "$ms" -gt 0 ] && printf '  %-16s %5s ms\n' "$r" "$ms"
