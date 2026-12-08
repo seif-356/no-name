@@ -27,7 +27,12 @@ sysctl --system
 
 # --- sing-box (pinned version, verified checksum)
 cd /tmp
-curl -fsSL --retry 5 -o sb.tgz "https://github.com/SagerNet/sing-box/releases/download/v1.14.4/sing-box-1.14.4-linux-amd64.tar.gz"
+# --retry-all-errors: a single "connection reset" must not kill the whole setup
+for i in 1 2 3 4 5 6; do
+  curl -fsSL --retry 8 --retry-delay 5 --retry-all-errors --connect-timeout 20 -o sb.tgz \
+    "https://github.com/SagerNet/sing-box/releases/download/v1.14.4/sing-box-1.14.4-linux-amd64.tar.gz" && break
+  sleep 15
+done
 echo "699a1b510aa4396b2176d32d1181920399ebf1e267835da6f3b598d0f7c24968  sb.tgz" | sha256sum -c -
 tar xzf sb.tgz
 install -m 0755 sing-box-1.14.4-linux-amd64/sing-box /usr/local/bin/sing-box
